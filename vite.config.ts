@@ -31,6 +31,10 @@ export default defineConfig(() => {
           if (fs.existsSync(indexHtml)) {
             fs.copyFileSync(indexHtml, notFoundHtml);
           }
+          const noJekyll = path.resolve(distDir, '.nojekyll');
+          if (fs.existsSync(distDir)) {
+            fs.writeFileSync(noJekyll, '');
+          }
         },
       },
     ],

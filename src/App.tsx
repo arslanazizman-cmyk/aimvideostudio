@@ -160,12 +160,15 @@ export default function App() {
         })
         .catch(() => {});
 
-      fetch('/api/health')
-        .then((r) => (r.ok ? r.json() : null))
-        .then((d) => {
-          if (active && d?.integrations?.stripeConfigured) setStripeConfigured(true);
-        })
-        .catch(() => {});
+      const isStaticGhPages = window.location.hostname.endsWith('.github.io');
+      if (!isStaticGhPages) {
+        fetch('/api/health')
+          .then((r) => (r.ok ? r.json() : null))
+          .then((d) => {
+            if (active && d?.integrations?.stripeConfigured) setStripeConfigured(true);
+          })
+          .catch(() => {});
+      }
     }, 120);
 
     return () => {
