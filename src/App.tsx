@@ -1,4 +1,4 @@
-import { Component, ErrorInfo, ReactNode, useEffect, useState } from 'react';
+import { Component, ErrorInfo, ReactNode, Suspense, lazy, useEffect, useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
   AiHistoryItem,
@@ -15,26 +15,48 @@ import {
   instantiateTemplateProject,
 } from './data/seedData';
 import { createDefaultTracks } from './lib/timelineEngine';
-import {
-  deleteCloudProject,
-  logAiHistoryToCloud,
-  logExportToCloud,
-  subscribeToAuth,
-  syncProjectMetadataToCloud,
-  testConnection,
-} from './lib/firebase';
 import { StudioHeader } from './components/common/StudioHeader';
 import { StudioFooter } from './components/common/StudioFooter';
 import { HomePage } from './components/pages/HomePage';
-import { VideoEditor } from './components/editor/VideoEditor';
-import { AudioStudio } from './components/audio/AudioStudio';
-import { AiToolsHub } from './components/ai/AiToolsHub';
-import { TemplatesPage } from './components/pages/TemplatesPage';
-import { PricingPage } from './components/pages/PricingPage';
-import { ProjectsDashboard } from './components/pages/ProjectsDashboard';
-import { AuthPages } from './components/pages/AuthPages';
-import { AdminDashboard } from './components/pages/AdminDashboard';
-import { InfoPages } from './components/pages/InfoPages';
+
+const VideoEditor = lazy(() =>
+  import('./components/editor/VideoEditor').then((m) => ({ default: m.VideoEditor }))
+);
+const AudioStudio = lazy(() =>
+  import('./components/audio/AudioStudio').then((m) => ({ default: m.AudioStudio }))
+);
+const AiToolsHub = lazy(() =>
+  import('./components/ai/AiToolsHub').then((m) => ({ default: m.AiToolsHub }))
+);
+const TemplatesPage = lazy(() =>
+  import('./components/pages/TemplatesPage').then((m) => ({ default: m.TemplatesPage }))
+);
+const PricingPage = lazy(() =>
+  import('./components/pages/PricingPage').then((m) => ({ default: m.PricingPage }))
+);
+const ProjectsDashboard = lazy(() =>
+  import('./components/pages/ProjectsDashboard').then((m) => ({ default: m.ProjectsDashboard }))
+);
+const AuthPages = lazy(() =>
+  import('./components/pages/AuthPages').then((m) => ({ default: m.AuthPages }))
+);
+const AdminDashboard = lazy(() =>
+  import('./components/pages/AdminDashboard').then((m) => ({ default: m.AdminDashboard }))
+);
+const InfoPages = lazy(() =>
+  import('./components/pages/InfoPages').then((m) => ({ default: m.InfoPages }))
+);
+
+function RouteLoadingFallback() {
+  return (
+    <div className="flex-1 flex items-center justify-center py-24 px-5">
+      <div className="flex items-center gap-3 text-sm text-neutral-500">
+        <span className="w-4 h-4 rounded-full border-2 border-red-600 border-t-transparent animate-spin" />
+        <span>Loading workspace…</span>
+      </div>
+    </div>
+  );
+}
 
 class AppErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
   state: { error: Error | null } = { error: null };
@@ -122,17 +144,35 @@ export default function App() {
     localStorage.setItem(STORAGE_THEME, isDark ? 'dark' : 'light');
   }, [isDark]);
 
-  // Firebase connection & auth subscription + server health check
+  // Defer Firebase SDK loading & server health check until after initial paint
   useEffect(() => {
-    void testConnection();
-    const unsub = subscribeToAuth((u) => setUser(u));
-    fetch('/api/health')
-      .then((r) => r.json())
-      .then((d) => {
-        if (d?.integrations?.stripeConfigured) setStripeConfigured(true);
-      })
-      .catch(() => {});
-    return () => unsub();
+    let active = true;
+    let unsub: (() => void) | undefined;
+
+    const timer = window.setTimeout(() => {
+      import('./lib/firebase')
+        .then((fb) => {
+          if (!active) return;
+          void fb.testConnection();
+          unsub = fb.subscribeToAuth((u) => {
+            if (active) setUser(u);
+          });
+        })
+        .catch(() => {});
+
+      fetch('/api/health')
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (active && d?.integrations?.stripeConfigured) setStripeConfigured(true);
+        })
+        .catch(() => {});
+    }, 120);
+
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+      if (unsub) unsub();
+    };
   }, []);
 
   // Autosave to localStorage
@@ -190,7 +230,7 @@ export default function App() {
   const handleSaveProject = (project: StudioProject) => {
     handleProjectChange(project);
     if (user?.emailVerified) {
-      void syncProjectMetadataToCloud(project).catch(() => {});
+      void import('./lib/firebase').then((fb) => fb.syncProjectMetadataToCloud(project)).catch(() => {});
     }
   };
 
@@ -214,7 +254,9 @@ export default function App() {
     };
     setProjects((prev) => [created, ...prev]);
     setActiveProjectId(created.id);
-    if (user?.emailVerified) void syncProjectMetadataToCloud(created).catch(() => {});
+    if (user?.emailVerified) {
+      void import('./lib/firebase').then((fb) => fb.syncProjectMetadataToCloud(created)).catch(() => {});
+    }
     navigate('editor');
   };
 
@@ -223,18 +265,24 @@ export default function App() {
     project.ownerId = user?.uid || 'local-guest';
     setProjects((prev) => [project, ...prev]);
     setActiveProjectId(project.id);
-    if (user?.emailVerified) void syncProjectMetadataToCloud(project).catch(() => {});
+    if (user?.emailVerified) {
+      void import('./lib/firebase').then((fb) => fb.syncProjectMetadataToCloud(project)).catch(() => {});
+    }
     navigate('editor');
   };
 
   const handleExportComplete = (record: ExportHistoryItem) => {
     setExportHistory((prev) => [record, ...prev]);
-    if (user?.emailVerified) void logExportToCloud(record).catch(() => {});
+    if (user?.emailVerified) {
+      void import('./lib/firebase').then((fb) => fb.logExportToCloud(record)).catch(() => {});
+    }
   };
 
   const handleLogAi = (item: AiHistoryItem) => {
     setAiHistory((prev) => [item, ...prev]);
-    if (user?.emailVerified) void logAiHistoryToCloud(item).catch(() => {});
+    if (user?.emailVerified) {
+      void import('./lib/firebase').then((fb) => fb.logAiHistoryToCloud(item)).catch(() => {});
+    }
   };
 
   const isEditorPage = page === 'editor';
@@ -254,6 +302,7 @@ export default function App() {
         <div key={page} className="flex-1 flex flex-col animate-view-enter">
           {page === 'home' && <HomePage onNavigate={navigate} onSelectTemplate={handleUseTemplate} />}
 
+          <Suspense fallback={<RouteLoadingFallback />}>
           {page === 'editor' && (
             <VideoEditor
               project={activeProject}
@@ -331,7 +380,9 @@ export default function App() {
                   const next = prev.filter((p) => p.id !== id);
                   return next.length > 0 ? next : SAMPLE_PROJECTS;
                 });
-                if (user?.emailVerified) void deleteCloudProject(id).catch(() => {});
+                if (user?.emailVerified) {
+                  void import('./lib/firebase').then((fb) => fb.deleteCloudProject(id)).catch(() => {});
+                }
               }}
               onRenameProject={(id, title) =>
                 setProjects((prev) => prev.map((p) => (p.id === id ? { ...p, title } : p)))
@@ -362,6 +413,7 @@ export default function App() {
               onNavigate={navigate}
             />
           )}
+          </Suspense>
         </div>
 
         {!isEditorPage && <StudioFooter onNavigate={navigate} />}

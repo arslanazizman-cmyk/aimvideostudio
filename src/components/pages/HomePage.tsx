@@ -130,6 +130,7 @@ export function HomePage({ onNavigate, onSelectTemplate }: HomePageProps) {
                     alt="AIM VIDEO STUDIO color grading and editing desk"
                     className="w-full h-full object-cover"
                     fallbackTitle="Studio Reference Monitor"
+                    priority
                   />
                   <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-black/80 via-black/40 to-transparent flex items-end justify-between px-4 pb-3">
                     <span className="font-mono text-xs tabular-nums text-white">00:00:04:12 / 00:00:16:00</span>
