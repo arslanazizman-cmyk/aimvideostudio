@@ -1,4 +1,10 @@
 import type { MediaAsset, StudioProject, TimelineClip, VideoTemplate } from '../types/studio';
+import heroStudioImg from '../assets/images/hero_editor_studio_1798729890588.jpg';
+import coastalDroneImg from '../assets/images/sample_cinematic_drone_1798729890983.jpg';
+import productHeadphonesImg from '../assets/images/sample_product_launch_1798729892460.jpg';
+import portraitCreatorImg from '../assets/images/sample_portrait_studio_1798729891719.jpg';
+import tokyoNightImg from '../assets/images/sample_travel_tokyo_1798729892588.jpg';
+import podcastMicImg from '../assets/images/sample_podcast_mic_1798729892359.jpg';
 import {
   DEFAULT_AUDIO,
   DEFAULT_COLOR,
@@ -8,12 +14,12 @@ import {
 } from '../lib/timelineEngine';
 
 export const STUDIO_IMAGES = {
-  heroStudio: '/src/assets/images/hero_editor_studio_1798729890588.jpg',
-  coastalDrone: '/src/assets/images/sample_cinematic_drone_1798729890983.jpg',
-  productHeadphones: '/src/assets/images/sample_product_launch_1798729892460.jpg',
-  portraitCreator: '/src/assets/images/sample_portrait_studio_1798729891719.jpg',
-  tokyoNight: '/src/assets/images/sample_travel_tokyo_1798729892588.jpg',
-  podcastMic: '/src/assets/images/sample_podcast_mic_1798729892359.jpg',
+  heroStudio: heroStudioImg,
+  coastalDrone: coastalDroneImg,
+  productHeadphones: productHeadphonesImg,
+  portraitCreator: portraitCreatorImg,
+  tokyoNight: tokyoNightImg,
+  podcastMic: podcastMicImg,
 };
 
 export const SAMPLE_MEDIA: MediaAsset[] = [
