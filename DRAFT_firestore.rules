@@ -1,0 +1,231 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'arslanazizman@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'plan', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'photoURL', 'plan', 'preferredLanguage', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 && data.uid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && (!('email' in data) || (data.email is string && data.email.size() <= 200))
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500))
+        && data.plan in ['free', 'pro', 'business']
+        && (!('preferredLanguage' in data) || (data.preferredLanguage is string && data.preferredLanguage.size() >= 2 && data.preferredLanguage.size() <= 16))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProject(data) {
+      return data.keys().hasAll(['ownerId', 'title', 'aspectRatio', 'resolution', 'fps', 'duration', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'title', 'aspectRatio', 'resolution', 'fps', 'duration', 'clipCount', 'thumbnailUrl', 'status', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.aspectRatio in ['16:9', '9:16', '1:1', '4:5', '3:4', '21:9']
+        && data.resolution in ['360p', '480p', '720p', '1080p', '1440p', '2160p']
+        && data.fps is number && data.fps >= 1 && data.fps <= 120
+        && data.duration is number && data.duration >= 0 && data.duration <= 86400
+        && (!('clipCount' in data) || (data.clipCount is number && data.clipCount >= 0 && data.clipCount <= 500))
+        && (!('thumbnailUrl' in data) || (data.thumbnailUrl is string && data.thumbnailUrl.size() <= 500))
+        && data.status in ['draft', 'editing', 'exported']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidExport(data) {
+      return data.keys().hasAll(['ownerId', 'projectId', 'filename', 'format', 'resolution', 'fps', 'sizeBytes', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'projectId', 'filename', 'format', 'resolution', 'fps', 'sizeBytes', 'createdAt'])
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.projectId is string && isValidId(data.projectId)
+        && data.filename is string && data.filename.size() >= 1 && data.filename.size() <= 180
+        && data.format in ['webm', 'mp4', 'gif', 'mp3', 'wav', 'srt', 'vtt']
+        && data.resolution is string && data.resolution.size() <= 32
+        && data.fps is number && data.fps >= 1 && data.fps <= 120
+        && data.sizeBytes is number && data.sizeBytes >= 0 && data.sizeBytes <= 10737418240
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAiHistory(data) {
+      return data.keys().hasAll(['ownerId', 'tool', 'prompt', 'summary', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'tool', 'prompt', 'summary', 'createdAt'])
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.tool is string && data.tool.size() >= 1 && data.tool.size() <= 64
+        && data.prompt is string && data.prompt.size() >= 1 && data.prompt.size() <= 1000
+        && data.summary is string && data.summary.size() <= 2000
+        && data.createdAt is timestamp;
+    }
+
+    function isValidTemplate(data) {
+      return data.keys().hasAll(['ownerId', 'title', 'category', 'aspectRatio', 'isPublic', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'title', 'category', 'aspectRatio', 'accentColor', 'isPublic', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 60
+        && data.aspectRatio in ['16:9', '9:16', '1:1', '4:5', '3:4', '21:9']
+        && (!('accentColor' in data) || (data.accentColor is string && data.accentColor.size() <= 32))
+        && data.isPublic is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSupportTicket(data) {
+      return data.keys().hasAll(['ownerId', 'name', 'email', 'subject', 'message', 'status', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'email', 'subject', 'message', 'status', 'createdAt'])
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 160
+        && data.message is string && data.message.size() >= 5 && data.message.size() <= 2000
+        && data.status in ['open', 'resolved']
+        && data.createdAt is timestamp;
+    }
+
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && (isOwner(adminUid) || isAdmin());
+      allow list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId)
+        && isVerified()
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().plan == 'free'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'plan', 'preferredLanguage', 'updatedAt'])) ||
+          (isVerified() && isOwner(userId) && incoming().plan == existing().plan && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'preferredLanguage', 'updatedAt']))
+        );
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    match /projects/{projectId} {
+      allow get: if isValidId(projectId) && isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow create: if isValidId(projectId)
+        && isVerified()
+        && isValidProject(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(projectId)
+        && isValidProject(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (isVerified() && existing().ownerId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'aspectRatio', 'resolution', 'fps', 'duration', 'clipCount', 'thumbnailUrl', 'status', 'updatedAt']))
+        );
+      allow delete: if isValidId(projectId) && isVerified() && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    match /exports/{exportId} {
+      allow get: if isValidId(exportId) && isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow create: if isValidId(exportId)
+        && isVerified()
+        && isValidExport(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(exportId) && isVerified() && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    match /aiHistory/{entryId} {
+      allow get: if isValidId(entryId) && isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow create: if isValidId(entryId)
+        && isVerified()
+        && isValidAiHistory(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(entryId) && isVerified() && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    match /templates/{templateId} {
+      allow get: if isValidId(templateId) && (existing().isPublic == true || (isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin())));
+      allow list: if existing().isPublic == true || (isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin()));
+      allow create: if isValidId(templateId)
+        && isVerified()
+        && isValidTemplate(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(templateId)
+        && isValidTemplate(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (isVerified() && existing().ownerId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'aspectRatio', 'accentColor', 'isPublic', 'updatedAt']))
+        );
+      allow delete: if isValidId(templateId) && isVerified() && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    match /supportTickets/{ticketId} {
+      allow get: if isValidId(ticketId) && isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow create: if isValidId(ticketId)
+        && isVerified()
+        && isValidSupportTicket(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().status == 'open'
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(ticketId)
+        && isValidSupportTicket(incoming())
+        && isAdmin()
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+      allow delete: if isValidId(ticketId) && isAdmin();
+    }
+  }
+}
